@@ -1,0 +1,573 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model User {
+  id            String         @id @default(cuid())
+  name          String?
+  email         String         @unique
+  password      String?
+  role          String         @default("operator")
+  permissions   String[]       @default([])
+  isActive      Boolean        @default(true)
+  isSuperAdmin  Boolean        @default(false)
+  image         String?
+  emailVerified DateTime?
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+
+  accounts      Account[]
+  sessions      Session[]
+  activityLogs  ActivityLog[]
+}
+
+model Account {
+  id                String @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String? @db.Text
+  access_token      String? @db.Text
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String? @db.Text
+  session_state     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
+}
+
+model Customer {
+  id              String    @id @default(cuid())
+  type            String    @default("NON_GST")
+  companyName     String?
+  contactPerson   String?
+  gstin           String?   @unique
+  email           String?
+  phone           String?
+  billingAddress  String?
+  deliveryAddress String?
+  state           String?
+  notes           String?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  invoices        Invoice[]
+
+  @@index([type])
+  @@index([phone])
+  @@index([gstin])
+}
+
+model Vehicle {
+  id            String    @id @default(cuid())
+  regNumber     String    @unique
+  type          String    @default("TRACTOR")
+  capacity      Int?
+  driverName    String?
+  driverPhone   String?
+  status        String    @default("ACTIVE")
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  invoices      Invoice[]
+
+  @@index([regNumber])
+  @@index([status])
+}
+
+model Product {
+  id            String   @id @default(cuid())
+  name          String
+  unit          String   @default("Nos.")
+  price         Float    @default(0)
+  hsnCode       String?
+  description   String?
+  isDefault     Boolean  @default(false)
+  currentStock  Int      @default(0)
+  minStockLevel Int      @default(0)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  invoiceItems InvoiceItem[]
+  productions  Production[]
+}
+
+model Production {
+  id        String   @id @default(cuid())
+  date      DateTime @default(now())
+  quantity  Int
+  productId String
+  notes     String?
+  createdAt DateTime @default(now())
+
+  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+}
+
+model ProductionCostSheet {
+  id                String   @id @default(cuid())
+  date              DateTime @unique
+  units             Int      @default(0)
+  cementBags        Float    @default(0)
+  hardenerKg        Float    @default(0)
+  flyAshTonnes      Float    @default(0)
+  stoneDustTonnes   Float    @default(0)
+  electricityUnits  Float    @default(0)
+  cementRate        Float    @default(0)
+  hardenerRate      Float    @default(0)
+  flyAshRate        Float    @default(0)
+  stoneDustRate     Float    @default(0)
+  electricityRate   Float    @default(0)
+  labourCost        Float    @default(0)
+  otherMaterialCost Float    @default(0)
+  transportFee      Float    @default(0)
+  mixMode           String   @default("RECORDED") // RECORDED | PRESET_1 | PRESET_2 | MANUAL
+  mixStoneDhama     Float    @default(0)
+  mixFlyAshDhama    Float    @default(0)
+  mixCementKg       Float    @default(0)
+  mixBricksPerCycle Float    @default(0)
+  emiShare          Float    @default(0) // allocated EMI for this production day
+  rentShare         Float    @default(0) // allocated land rent for this production day
+  fixedCostsShare   Float    @default(0) // allocated extra fixed costs for this production day
+  notes             String?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+}
+
+model FixedCost {
+  id            String   @id @default(cuid())
+  name          String
+  monthlyAmount Float    @default(0)
+  active        Boolean  @default(true)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+}
+
+model PlantNote {
+  id        String   @id @default(cuid())
+  date      DateTime @unique
+  text      String
+  riskFlag  String   @default("NONE") // NONE | CAUTION | CLOSE
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Invoice {
+  id               String        @id @default(cuid())
+  invoiceNumber    String        @unique
+  date             DateTime      @default(now())
+  type             String        @default("GST")
+  status           String        @default("DRAFT")
+
+  customerId       String
+  vehicleId        String?
+
+  quantity         Int           @default(0)
+  rate             Float         @default(0)
+  loadingCharges   Float         @default(0)
+  transportCharges Float         @default(0)
+  discount         Float         @default(0)
+  subtotal         Float         @default(0)
+  cgst             Float         @default(0)
+  sgst             Float         @default(0)
+  igst             Float         @default(0)
+  grandTotal       Float         @default(0)
+
+  paymentMode      String        @default("CASH")
+  paymentStatus    String        @default("PENDING")
+  receivedBy       String?
+  transportFundedByOwner Boolean @default(false)
+  remarks          String?
+
+  dispatchDate     DateTime?
+  dispatchTime     String?
+  loadedQuantity   Int?
+  deliveryAddress  String?
+
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+
+  customer         Customer      @relation(fields: [customerId], references: [id])
+  vehicle          Vehicle?      @relation(fields: [vehicleId], references: [id])
+  items            InvoiceItem[]
+  payments         Payment[]
+  emailLogs        EmailLog[]
+  ownerTransactions OwnerTransaction[]
+
+  @@index([invoiceNumber])
+  @@index([date])
+  @@index([customerId])
+  @@index([vehicleId])
+  @@index([status])
+  @@index([type])
+}
+
+model InvoiceItem {
+  id        String @id @default(cuid())
+  invoiceId String
+  productId String
+  quantity  Int    @default(0)
+  rate      Float  @default(0)
+  amount    Float  @default(0)
+
+  invoice Invoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  product Product @relation(fields: [productId], references: [id])
+}
+
+model Payment {
+  id        String   @id @default(cuid())
+  invoiceId String
+  amount    Float    @default(0)
+  mode      String   @default("CASH")
+  reference String?
+  date      DateTime @default(now())
+  notes     String?
+
+  invoice Invoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+}
+
+model CompanySetting {
+  id    String @id @default(cuid())
+  key   String @unique
+  value String @db.Text
+}
+
+model EmailLog {
+  id        String   @id @default(cuid())
+  invoiceId String
+  recipient String
+  status    String   @default("PENDING")
+  error     String?
+  sentAt    DateTime @default(now())
+
+  invoice Invoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+}
+
+model ActivityLog {
+  id         String   @id @default(cuid())
+  userId     String
+  action     String
+  resource   String
+  resourceId String?
+  details    String?  @db.Text
+  createdAt  DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id])
+
+  @@index([userId])
+  @@index([action])
+  @@index([createdAt])
+}
+
+model ExpenseCategory {
+  id                      String   @id @default(cuid())
+  name                    String   @unique
+  description             String?
+  group                   String   // MANUFACTURING, ADMINISTRATIVE, FINANCE, MARKETING, TRANSPORT, UTILITIES, OFFICE, RAW_MATERIAL, OTHER
+  gstEligible             Boolean  @default(false)
+  incomeTaxDeductible     Boolean  @default(true)
+  capitalAsset            Boolean  @default(false)
+  cashOutflow             Boolean  @default(true)
+  manufacturingCost       Boolean  @default(false)
+  isBankDeposit           Boolean  @default(false)
+  defaultGstRate          Float    @default(0)
+  defaultLedger           String?
+  active                  Boolean  @default(true)
+  sortOrder               Int      @default(0)
+  createdAt               DateTime @default(now())
+  updatedAt               DateTime @updatedAt
+
+  expenses                Expense[]
+
+  @@index([active])
+  @@index([group])
+}
+
+model Expense {
+  id                String   @id @default(cuid())
+  date              DateTime @default(now())
+  category          String
+  expenseCategoryId String?
+  amount            Float    @default(0)
+  gstAmount         Float    @default(0)
+  cgst              Float    @default(0)
+  sgst              Float    @default(0)
+  igst              Float    @default(0)
+  vendorName        String?
+  vendorGstin       String?
+  invoiceNumber     String?
+  invoiceDate       DateTime?
+  description       String?
+  paymentMode       String   @default("CASH")
+  status            String   @default("APPROVED")
+  fundedBy          String?
+  fundingSource     String   @default("BANK") // COLLECTED_CASH | BANK | MIXED
+  collectedAmount   Float    @default(0)      // For MIXED: amount from collected cash
+  selfFundedAmount  Float    @default(0)      // For MIXED: self-funded portion
+  deductFromBank    Boolean  @default(false)
+  approvedBy        String?
+  approvedAt        DateTime?
+  attachment        String?
+  attachmentName    String?
+  notes             String?
+  userId            String?
+  loanId            String?
+  loanRepaymentId   String?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  categoryRel       ExpenseCategory? @relation(fields: [expenseCategoryId], references: [id])
+  loan              Loan? @relation(fields: [loanId], references: [id], onDelete: SetNull)
+  loanRepayment     LoanRepayment? @relation(fields: [loanRepaymentId], references: [id], onDelete: SetNull)
+  workerAdvances    WorkerAdvance[]
+  ownerTransactions OwnerTransaction[]
+
+  @@index([expenseCategoryId])
+  @@index([loanId])
+  @@index([loanRepaymentId])
+  @@index([date])
+  @@index([category])
+  @@index([status])
+}
+
+model AdjustmentNote {
+  id           String   @id @default(cuid())
+  type         String   // "CREDIT" or "DEBIT"
+  invoiceId    String?
+  customerId   String?
+  date         DateTime
+  reason       String
+  taxableValue Float    @default(0)
+  cgst         Float    @default(0)
+  sgst         Float    @default(0)
+  igst         Float    @default(0)
+  totalAmount  Float    @default(0)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
+model GstPayment {
+  id          String   @id @default(cuid())
+  date        DateTime
+  challanNo   String
+  periodMonth Int
+  periodYear  Int
+  amount      Float    @default(0)
+  paymentMode String   @default("ONLINE")
+  remarks     String?
+  createdAt   DateTime @default(now())
+}
+
+model Worker {
+  id          String    @id @default(cuid())
+  name        String
+  type        String    // LABOUR or OPERATOR
+  wageType    String    @default("DAILY") // DAILY or FIXED
+  dailyWage   Float     @default(0)
+  fixedSalary Float     @default(0)
+  phone       String?
+  payCycle    String    @default("WEEKLY") // WEEKLY or MONTHLY
+  address     String?
+  aadhaar     String?
+  pan         String?
+  bankName    String?
+  bankAccount String?
+  ifsc        String?
+  joiningDate DateTime?
+  notes       String?
+  active      Boolean   @default(true)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  attendances    Attendance[]
+  labourPayments LabourPayment[]
+  advances       WorkerAdvance[]
+
+  @@index([active])
+  @@index([type])
+}
+
+model WorkerAdvance {
+  id          String   @id @default(cuid())
+  workerId    String
+  amount      Float
+  date        DateTime
+  fundedBy    String   @default("Vishnu Enterprise")
+  paymentMode String   @default("CASH")
+  expenseId   String?
+  notes       String?
+  createdAt   DateTime @default(now())
+
+  worker  Worker  @relation(fields: [workerId], references: [id], onDelete: Cascade)
+  expense Expense? @relation(fields: [expenseId], references: [id], onDelete: SetNull)
+
+  @@index([workerId])
+}
+
+model ShutdownDay {
+  id        String   @id @default(cuid())
+  date      DateTime @unique
+  reason    String?
+  createdAt DateTime @default(now())
+}
+
+model Attendance {
+  id        String   @id @default(cuid())
+  workerId  String
+  date      DateTime
+  status    String   // PRESENT, ABSENT, HALF_DAY
+  createdAt DateTime @default(now())
+
+  worker Worker @relation(fields: [workerId], references: [id], onDelete: Cascade)
+
+  @@unique([workerId, date])
+  @@index([date])
+}
+
+model LabourPayment {
+  id               String   @id @default(cuid())
+  workerId         String
+  periodStart      DateTime
+  periodEnd        DateTime
+  totalDays        Float    @default(0)
+  rate             Float    @default(0)
+  amount           Float    @default(0)
+  advanceRecovered Float    @default(0)
+  otherDeductions  Float    @default(0)
+  deductionNotes   String?
+  netAmount        Float    @default(0)
+  payCycle         String   @default("WEEKLY") // WEEKLY or MONTHLY
+  fundedBy         String   @default("Vishnu Enterprise")
+  expenseId        String?
+  paymentDate      DateTime
+  paymentMode      String   @default("CASH")
+  notes            String?
+  createdAt        DateTime @default(now())
+
+  worker Worker @relation(fields: [workerId], references: [id], onDelete: Cascade)
+
+  @@index([paymentDate])
+}
+
+model Loan {
+  id                 String          @id @default(cuid())
+  disbursementAmount Float
+  emiPerMonth        Float
+  loanType           String          @default("FIXED") // FIXED / VARIABLE
+  tenure             Int
+  startDate          DateTime
+  monthlyRate        Float           @default(0)
+  totalInterest      Float           @default(0)
+  status             String          @default("ACTIVE")
+  remarks            String?
+  createdAt          DateTime        @default(now())
+  updatedAt          DateTime        @updatedAt
+
+  repayments         LoanRepayment[]
+  bankEmiExpenses    Expense[]
+
+  @@index([status])
+}
+
+model LoanRepayment {
+  id          String   @id @default(cuid())
+  loanId      String
+  monthNumber Int
+  dueDate     DateTime
+  paidDate    DateTime?
+  amount      Float
+  principal   Float    @default(0)
+  interest    Float    @default(0)
+  status      String   @default("PENDING") // PENDING / PAID / SKIPPED
+
+  loan Loan @relation(fields: [loanId], references: [id], onDelete: Cascade)
+  emiExpenses Expense[]
+
+  @@unique([loanId, monthNumber])
+  @@index([loanId])
+}
+
+model InvoiceCounter {
+  id    String @id @default(cuid())
+  year  Int
+  seq   Int    @default(0)
+
+  @@unique([year])
+}
+
+model BankAccount {
+  id             String            @id @default(cuid())
+  name           String
+  openingBalance Float             @default(0)
+  active         Boolean           @default(true)
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
+
+  transactions   BankTransaction[]
+
+  @@index([active])
+}
+
+model BankTransaction {
+  id              String      @id @default(cuid())
+  accountId       String
+  type            String      // CREDIT (deposit) / DEBIT (expense or withdrawal)
+  date            DateTime
+  amount          Float
+  ownerName       String?
+  description     String?
+  notes           String?
+  linkedExpenseId String?
+  userId          String?
+  createdAt       DateTime    @default(now())
+
+  account         BankAccount @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  @@index([accountId])
+  @@index([date])
+  @@index([linkedExpenseId])
+}
+
+model OwnerTransaction {
+  id          String    @id @default(cuid())
+  ownerName   String
+  type        String    // PAYMENT_COLLECTED | EXPENSE_PAID | PERSONAL_ADD | WITHDRAWAL
+  amount      Float
+  date        DateTime  @default(now())
+  description String?
+  invoiceId   String?
+  expenseId   String?
+  createdAt   DateTime  @default(now())
+
+  invoice Invoice? @relation(fields: [invoiceId], references: [id])
+  expense Expense? @relation(fields: [expenseId], references: [id])
+
+  @@index([ownerName])
+  @@index([type])
+  @@index([date])
+  @@index([invoiceId])
+  @@index([expenseId])
+}
