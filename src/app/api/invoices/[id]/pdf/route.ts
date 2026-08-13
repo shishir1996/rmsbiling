@@ -12,8 +12,7 @@ import {
 } from "@react-pdf/renderer"
 import { parseTemplate } from "@/lib/invoice-template"
 import { numberToWords } from "@/components/invoice/invoice-blocks"
-import { readFileSync } from "fs"
-import path from "path"
+import { downloadFileAsBuffer } from "@/lib/supabase-storage"
 
 function makeStyles() {
   return StyleSheet.create({
@@ -106,9 +105,21 @@ function fmtDate(d: Date | string) {
   return new Date(d).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" })
 }
 
-function readImg(src: string | undefined): Buffer | undefined {
-  if (!src || !src.startsWith("/uploads/")) return undefined
-  try { return readFileSync(path.join(process.cwd(), "public", src.replace(/^\//, ""))) } catch { return undefined }
+async function readImg(src: string | undefined): Promise<Buffer | undefined> {
+  if (!src) return undefined
+  // Supabase URL — download via fetch
+  if (src.startsWith("http")) {
+    return (await downloadFileAsBuffer(src)) || undefined
+  }
+  // Local fallback (dev)
+  if (src.startsWith("/uploads/")) {
+    try {
+      const { readFileSync } = await import("fs")
+      const pathMod = await import("path")
+      return readFileSync(pathMod.join(process.cwd(), "public", src.replace(/^\//, "")))
+    } catch { return undefined }
+  }
+  return undefined
 }
 
 function wrapAddress(text: string, maxLen = 30): string[] {
@@ -127,7 +138,7 @@ function wrapAddress(text: string, maxLen = 30): string[] {
   return lines.length ? lines : [""]
 }
 
-function buildHalf(invoice: any, settings: Record<string, string>, s: ReturnType<typeof makeStyles>, copy: "customer" | "driver") {
+async function buildHalf(invoice: any, settings: Record<string, string>, s: ReturnType<typeof makeStyles>, copy: "customer" | "driver") {
   const th = createElement
   const companyName = settings.companyName || "VISHNU ENTERPRISE"
   const brandName = settings.brandName || ""
@@ -225,7 +236,7 @@ function buildHalf(invoice: any, settings: Record<string, string>, s: ReturnType
   if (invoice.remarks) extra.push(th(Text, { key: "rem", style: s.extraLine }, th(Text, { style: s.label }, "Remarks: "), invoice.remarks))
 
   // bank / upi
-  const upiImg = readImg(settings.upiQr)
+  const upiImg = await readImg(settings.upiQr)
   const payInfoChildren: any[] = []
   if (bankDetails) payInfoChildren.push(th(View, { key: "bank", style: s.bankCol }, th(Text, { style: s.label }, "Bank: "), th(Text, null, bankDetails)))
   if (upiImg) payInfoChildren.push(th(View, { key: "upi" }, th(Text, { style: s.label }, "UPI QR"), th(Image, { src: upiImg, style: s.upiImg })))
@@ -234,8 +245,8 @@ function buildHalf(invoice: any, settings: Record<string, string>, s: ReturnType
   const termsNode = terms ? th(View, { style: s.terms }, th(Text, { style: s.termsTitle }, "Terms & Conditions:"), th(Text, { style: s.termsBody }, terms)) : null
 
   // signature
-  const sigImg = readImg(settings.signatureImage)
-  const stampImg = readImg(settings.stampImage)
+  const sigImg = await readImg(settings.signatureImage)
+  const stampImg = await readImg(settings.stampImage)
   let sigNode: any
   if (copy === "driver") {
     sigNode = th(View, { style: s.driverSig },
@@ -290,7 +301,7 @@ async function renderPdf(invoice: any, settings: Record<string, string>) {
   const th = createElement
   const companyName = settings.companyName || "VISHNU ENTERPRISE"
 
-  const nodes = buildHalf(invoice, settings, s, "customer")
+  const nodes = await buildHalf(invoice, settings, s, "customer")
 
   return renderToBuffer(
     th(Document, { title: invoice.customer.companyName + " - " + invoice.invoiceNumber, author: companyName },

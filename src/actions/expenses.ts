@@ -5,19 +5,16 @@ import { prisma } from "@/lib/db"
 import { expenseSchema } from "@/lib/validations"
 import { assertCan } from "@/lib/permissions"
 import { logActivity } from "./activity"
-import { writeFile, unlink } from "fs/promises"
-import path from "path"
+import { uploadFile, deleteFile } from "@/lib/supabase-storage"
 import { ensureExpenseDebit, removeExpenseDebit, getDefaultBankAccount } from "./bank"
-
-const UPLOAD_DIR = path.join(process.cwd(), "public", "uploads", "expenses")
 
 async function saveFile(file: File | null): Promise<{ attachment: string; attachmentName: string } | null> {
   if (!file || file.size === 0) return null
   const ext = file.name.split(".").pop() || "jpg"
   const filename = `${Date.now()}_${Math.random().toString(36).substring(2, 8)}.${ext}`
   const buffer = Buffer.from(await file.arrayBuffer())
-  await writeFile(path.join(UPLOAD_DIR, filename), buffer)
-  return { attachment: `/uploads/expenses/${filename}`, attachmentName: file.name }
+  const url = await uploadFile("expenses", filename, buffer, file.type || `image/${ext}`)
+  return { attachment: url, attachmentName: file.name }
 }
 
 async function isBankDepositCategory(expenseCategoryId?: string): Promise<boolean> {
@@ -247,7 +244,7 @@ export async function updateExpense(id: string, formData: FormData) {
     })
     await removeExpenseDebit(existing.id)
     if (existing.attachment) {
-      try { await unlink(path.join(process.cwd(), "public", existing.attachment)) } catch {}
+      try { await deleteFile(existing.attachment) } catch {}
     }
     await prisma.expense.delete({ where: { id } })
     await logActivity(session.user.id, "Expense converted to Bank Deposit", "expense", id, parsed.category)
@@ -266,7 +263,7 @@ export async function updateExpense(id: string, formData: FormData) {
   }
   if (removeAttachment) {
     if (existing.attachment) {
-      try { await unlink(path.join(process.cwd(), "public", existing.attachment)) } catch {}
+      try { await deleteFile(existing.attachment) } catch {}
     }
     attachment = null
     attachmentName = null
@@ -358,7 +355,7 @@ export async function deleteExpense(id: string) {
 
   const expense = await prisma.expense.findUnique({ where: { id } })
   if (expense?.attachment) {
-    try { await unlink(path.join(process.cwd(), "public", expense.attachment)) } catch {}
+    try { await deleteFile(expense.attachment) } catch {}
   }
 
   await removeExpenseDebit(id)

@@ -48,4 +48,3 @@ next-env.d.ts
 
 # sensitive
 cookies.txt
-.env.example
